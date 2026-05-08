@@ -1,0 +1,74 @@
+[
+  {
+    "name": "fastapi",
+    "version": "^0.104.1"
+  },
+  {
+    "name": "uvicorn",
+    "version": "^0.24.0"
+  },
+  {
+    "name": "sqlalchemy",
+    "version": "^2.0.23"
+  },
+  {
+    "name": "psycopg2-binary",
+    "version": "^2.9.9"
+  },
+  {
+    "name": "python-jose",
+    "version": "^3.3.0"
+  },
+  {
+    "name": "passlib",
+    "version": "^1.7.4"
+  },
+  {
+    "name": "python-multipart",
+    "version": "^0.0.6"
+  },
+  {
+    "name": "pydantic",
+    "version": "^2.5.0"
+  },
+  {
+    "name": "python-dotenv",
+    "version": "^1.0.0"
+  },
+  {
+    "name": "pandas",
+    "version": "^2.1.1"
+  },
+  {
+    "name": "numpy",
+    "version": "^1.26.2"
+  },
+  {
+    "name": "scikit-learn",
+    "version": "^1.3.2"
+  },
+  {
+    "name": "xgboost",
+    "version": "^2.0.3"
+  },
+  {
+    "name": "geojson",
+    "version": "^3.1.0"
+  },
+  {
+    "name": "shapely",
+    "version": "^2.0.2"
+  },
+  {
+    "name": "redis",
+    "version": "^5.0.1"
+  },
+  {
+    "name": "httpx",
+    "version": "^0.25.2"
+  },
+  {
+    "name": "celery",
+    "version": "^5.3.4"
+  }
+]
