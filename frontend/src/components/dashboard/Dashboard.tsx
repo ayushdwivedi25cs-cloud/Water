@@ -27,6 +27,7 @@ import CorrelationPanel from './CorrelationPanel'
 import InsightsPanel from './InsightsPanel'
 import AIAssistant from './AIAssistant'
 import AdminControlCenter from './AdminControlCenter'
+import WaterQualityData from './WaterQualityData'
 
 function SkeletonDashboard() {
   return (
@@ -215,6 +216,7 @@ export default function Dashboard() {
                 <ZoneAnalytics zones={zones} selectedZoneId={selectedZone.id} onSelectZone={setSelectedZoneId} />
                 <PredictionEngine selectedZone={selectedZone} predictions={predictions} />
                 <CorrelationPanel />
+                <WaterQualityData />
               </div>
               <div className="space-y-5">
                 <AlertsPanel />

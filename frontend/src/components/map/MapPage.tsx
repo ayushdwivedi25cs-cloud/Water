@@ -1,11 +1,13 @@
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import dynamic from 'next/dynamic'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   BarChart3,
   Building2,
+  Camera,
   CloudRain,
   Droplets,
   Home,
@@ -18,8 +20,16 @@ import {
   Waves,
 } from 'lucide-react'
 import Navigation from '@components/common/Navigation'
-import { demoZones, mapAssets, timelineFrames, zoneMapPositions } from '@/data/mockData'
+import { demoZones, timelineFrames } from '@/data/mockData'
 import { LakeZone } from '@/types'
+import ReportLittering, { LitterReport, loadReportsFromStorage, saveReportsToStorage } from './ReportLittering'
+
+// Dynamic import of Leaflet (no SSR)
+const LeafletMap = dynamic(() => import('./LeafletMap'), { ssr: false, loading: () => (
+  <div className="absolute inset-0 flex items-center justify-center">
+    <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+  </div>
+)})
 
 type LayerId = 'heatmap' | 'drainage' | 'sewage' | 'rainfall' | 'landUse' | 'industrial'
 
@@ -51,6 +61,13 @@ export default function MapPage() {
   const [selectedZoneId, setSelectedZoneId] = useState('Z-03')
   const [frameIndex, setFrameIndex] = useState(1)
   const [playing, setPlaying] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [litterReports, setLitterReports] = useState<LitterReport[]>([])
+
+  // Load reports from localStorage on mount
+  useEffect(() => {
+    setLitterReports(loadReportsFromStorage())
+  }, [])
 
   const selectedZone = useMemo(
     () => demoZones.find((zone) => zone.id === selectedZoneId) ?? demoZones[0],
@@ -69,6 +86,23 @@ export default function MapPage() {
   function toggleLayer(layerId: LayerId) {
     setActiveLayers((current) => ({ ...current, [layerId]: !current[layerId] }))
   }
+
+  const handleSelectZone = useCallback((zoneId: string) => {
+    setSelectedZoneId(zoneId)
+  }, [])
+
+  const handleReportAdded = useCallback((report: LitterReport) => {
+    setLitterReports(prev => {
+      const updated = [report, ...prev]
+      saveReportsToStorage(updated)
+      return updated
+    })
+  }, [])
+
+  const litterMapMarkers = useMemo(() =>
+    litterReports.map(r => ({ id: r.id, lat: r.lat, lng: r.lng, description: r.description })),
+    [litterReports]
+  )
 
   return (
     <motion.div
@@ -89,11 +123,20 @@ export default function MapPage() {
                 Interactive Urban Lake Map
               </h1>
               <p className="mt-3 max-w-3xl text-white/60">
-                Toggle animated environmental layers, replay rainfall-driven pollution changes, and click zones for
-                localized explanations.
+                Real-time Leaflet map of Bengaluru lakes with KSPCB/BWSSB water quality data. Toggle layers,
+                replay rainfall-driven pollution changes, and report littering.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
+              <motion.button
+                onClick={() => setReportOpen(true)}
+                className="button-sheen flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-3 text-sm font-black text-white shadow-lg"
+                whileHover={{ scale: 1.04 }}
+                whileTap={{ scale: 0.96 }}
+              >
+                <Camera size={17} />
+                Report Littering
+              </motion.button>
               <Link href="/">
                 <span className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-3 text-sm font-black text-white/70 hover:text-white">
                   <Home size={17} />
@@ -155,6 +198,7 @@ export default function MapPage() {
                     { label: 'Avg pollution', value: '58%' },
                     { label: 'Runoff pressure', value: `${frame.runoff}%` },
                     { label: 'Rainfall', value: `${frame.rainfall} mm` },
+                    { label: 'Litter reports', value: litterReports.length },
                   ].map((item) => (
                     <div key={item.label} className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 p-3">
                       <span className="text-sm text-white/50">{item.label}</span>
@@ -165,8 +209,17 @@ export default function MapPage() {
               </section>
             </aside>
 
+            {/* Map area — now Leaflet */}
             <section className="holo-border glass-panel relative min-h-[680px] overflow-hidden rounded-[32px]">
-              <div className="absolute inset-0 ambient-grid opacity-30" />
+              <LeafletMap
+                activeLayers={activeLayers}
+                selectedZoneId={selectedZoneId}
+                frame={frame}
+                onSelectZone={handleSelectZone}
+                litterReports={litterMapMarkers}
+              />
+
+              {/* Timeline overlay */}
               <div className="absolute left-5 right-5 top-5 z-20 flex flex-col gap-3 rounded-3xl border border-white/10 bg-navy/75 p-4 backdrop-blur-xl lg:flex-row lg:items-center lg:justify-between">
                 <div>
                   <p className="text-xs font-black uppercase tracking-[0.22em] text-accent">{frame.hour} playback</p>
@@ -193,147 +246,11 @@ export default function MapPage() {
                 </div>
               </div>
 
-              <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1040 680" preserveAspectRatio="xMidYMid meet">
-                <defs>
-                  <linearGradient id="lakeMapFill" x1="160" x2="880" y1="100" y2="570">
-                    <stop stopColor="#33e9ff" stopOpacity="0.34" />
-                    <stop offset="0.5" stopColor="#00d9ff" stopOpacity="0.14" />
-                    <stop offset="1" stopColor="#10b981" stopOpacity="0.24" />
-                  </linearGradient>
-                  <filter id="mapGlow">
-                    <feGaussianBlur stdDeviation="8" result="blur" />
-                    <feMerge>
-                      <feMergeNode in="blur" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
-                </defs>
-
-                {activeLayers.landUse &&
-                  mapAssets.landUse.map((area) => (
-                    <motion.polygon
-                      key={area.id}
-                      points={area.points}
-                      fill="#a855f7"
-                      fillOpacity={0.08 + area.intensity * 0.12}
-                      stroke="#a855f7"
-                      strokeOpacity="0.32"
-                      strokeWidth="1.5"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                    />
-                  ))}
-
-                <motion.path
-                  d="M188 246C234 108 406 77 555 129C714 185 845 281 797 421C749 561 579 604 406 548C244 496 143 381 188 246Z"
-                  fill="url(#lakeMapFill)"
-                  stroke="#33e9ff"
-                  strokeOpacity="0.72"
-                  strokeWidth="2"
-                  filter="url(#mapGlow)"
-                  animate={{ opacity: [0.85, 1, 0.85] }}
-                  transition={{ duration: 4, repeat: Infinity }}
-                />
-
-                {activeLayers.rainfall &&
-                  mapAssets.rainfall.map((cell) => (
-                    <motion.circle
-                      key={cell.id}
-                      cx={cell.x}
-                      cy={cell.y}
-                      r={cell.radius * (0.8 + frame.rainfall / 80)}
-                      fill="#00d9ff"
-                      fillOpacity={0.08 + cell.intensity * 0.16}
-                      stroke="#33e9ff"
-                      strokeOpacity="0.28"
-                      animate={{ r: [cell.radius, cell.radius + 18, cell.radius] }}
-                      transition={{ duration: 3, repeat: Infinity }}
-                    />
-                  ))}
-
-                {activeLayers.drainage &&
-                  mapAssets.drainage.map((line) => (
-                    <motion.polyline
-                      key={line.id}
-                      points={line.points}
-                      fill="none"
-                      stroke="#00d9ff"
-                      strokeOpacity={0.32 + line.intensity * 0.4}
-                      strokeWidth="4"
-                      strokeDasharray="10 10"
-                      animate={{ strokeDashoffset: [0, -40] }}
-                      transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
-                    />
-                  ))}
-
-                {activeLayers.sewage &&
-                  mapAssets.sewage.map((line) => (
-                    <motion.polyline
-                      key={line.id}
-                      points={line.points}
-                      fill="none"
-                      stroke="#ef4444"
-                      strokeOpacity={0.4 + line.intensity * 0.45}
-                      strokeWidth="5"
-                      strokeDasharray="6 12"
-                      animate={{ strokeDashoffset: [0, -36] }}
-                      transition={{ duration: 2.4, repeat: Infinity, ease: 'linear' }}
-                    />
-                  ))}
-
-                {activeLayers.industrial &&
-                  mapAssets.industrial.map((site) => (
-                    <motion.g key={site.id} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}>
-                      <rect x={site.x - 16} y={site.y - 16} width="32" height="32" rx="8" fill="#a855f7" fillOpacity="0.22" stroke="#d8b4fe" />
-                      <text x={site.x + 24} y={site.y + 5} fill="#d8b4fe" fontSize="13" fontWeight="800">
-                        {site.load}%
-                      </text>
-                    </motion.g>
-                  ))}
-
-                {demoZones.map((zone) => {
-                  const pos = zoneMapPositions[zone.id]
-                  const color = zoneColor(zone)
-                  const adjustedPollution = Math.min(98, zone.pollutionLevel * frame.pollutionMultiplier)
-                  const selected = selectedZone.id === zone.id
-                  return (
-                    <motion.g
-                      key={zone.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setSelectedZoneId(zone.id)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') setSelectedZoneId(zone.id)
-                      }}
-                      className="cursor-pointer"
-                    >
-                      {activeLayers.heatmap && (
-                        <motion.circle
-                          cx={pos.x}
-                          cy={pos.y}
-                          r={34 + adjustedPollution * 0.68}
-                          fill={color}
-                          fillOpacity={0.1 + adjustedPollution / 600}
-                          stroke={color}
-                          strokeOpacity={selected ? 0.9 : 0.35}
-                          strokeWidth={selected ? 3 : 1.5}
-                          animate={{ r: [34 + adjustedPollution * 0.58, 42 + adjustedPollution * 0.68, 34 + adjustedPollution * 0.58] }}
-                          transition={{ duration: 2.6, repeat: Infinity }}
-                        />
-                      )}
-                      <circle cx={pos.x} cy={pos.y} r={selected ? 10 : 7} fill={color} stroke="white" strokeOpacity="0.7" />
-                      <text x={pos.x + 14} y={pos.y + 5} fill="white" fontSize="14" fontWeight="900">
-                        {zone.id}
-                      </text>
-                    </motion.g>
-                  )
-                })}
-              </svg>
-
+              {/* Zone info overlay */}
               <AnimatePresence mode="wait">
                 <motion.div
                   key={selectedZone.id}
-                  className="absolute bottom-5 left-5 z-20 w-[min(440px,calc(100%-40px))] rounded-3xl border border-white/10 bg-navy/102 p-5 backdrop-blur-xl"
+                  className="absolute bottom-5 left-5 z-20 w-[min(440px,calc(100%-40px))] rounded-3xl border border-white/10 bg-navy/90 p-5 backdrop-blur-xl"
                   initial={{ opacity: 0, y: 18 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 18 }}
@@ -407,10 +324,37 @@ export default function MapPage() {
                   ))}
                 </div>
               </section>
+
+              {/* Litter reports count */}
+              {litterReports.length > 0 && (
+                <section className="glass-panel rounded-3xl p-5">
+                  <div className="mb-3 flex items-center gap-3">
+                    <Camera className="text-amber-400" size={22} />
+                    <h2 className="text-lg font-black text-white">Community Reports</h2>
+                  </div>
+                  <p className="text-sm text-white/50">
+                    <span className="font-black text-amber-400">{litterReports.length}</span> litter reports submitted by the community
+                  </p>
+                  <button
+                    onClick={() => setReportOpen(true)}
+                    className="mt-3 w-full rounded-xl border border-amber-500/30 bg-amber-500/10 py-2 text-sm font-black text-amber-400 transition hover:bg-amber-500/20"
+                  >
+                    View / Add Report
+                  </button>
+                </section>
+              )}
             </aside>
           </div>
         </div>
       </main>
+
+      {/* Report Littering Panel */}
+      <ReportLittering
+        isOpen={reportOpen}
+        onClose={() => setReportOpen(false)}
+        onReportAdded={handleReportAdded}
+        reports={litterReports}
+      />
     </motion.div>
   )
 }

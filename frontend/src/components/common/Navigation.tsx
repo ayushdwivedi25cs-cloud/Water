@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
-import { BarChart3, Map, Menu, ShieldCheck, Sparkles, Waves, X } from 'lucide-react'
+import { BarChart3, Camera, Map, Menu, ShieldCheck, Sparkles, Waves, X } from 'lucide-react'
 
 const navItems = [
   { label: 'Features', href: '/#features' },
